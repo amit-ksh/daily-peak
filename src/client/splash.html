@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Daily Peak</title>
+    <link rel="icon" href="data:," />
+    <link rel="preload" href="/fonts/fredoka-700.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="splash.css" />
+  </head>
+  <body>
+    <main>
+      <div class="top">
+        <h1>Daily Peak</h1>
+        <p id="day" class="chip">Today's climb</p>
+      </div>
+      <svg id="climb" aria-hidden="true"></svg>
+      <div class="gap"></div>
+      <div class="card">
+        <p id="twist">A new obstacle course every day.</p>
+        <p id="me">Reach the summit. Best time wins.</p>
+        <p id="crowd"><svg class="steps" viewBox="0 0 18 14" aria-hidden="true"><path d="M1 13V10h5V6h5V2h6v11z" fill="#f4e6c8" stroke="#2a2238" stroke-width="1.8" stroke-linejoin="round"/></svg><span id="crowd-text">Every summit adds to the subreddit's climb.</span></p>
+        <button id="play" type="button">Start climbing</button>
+      </div>
+    </main>
+    <script type="module" src="splash.ts"></script>
+  </body>
+</html>

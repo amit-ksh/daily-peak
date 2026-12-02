@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>Daily Peak</title>
+    <link rel="icon" href="data:," />
+    <link rel="preload" href="/fonts/fredoka-700.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="game.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="touch"></div>
+    <div id="labels" aria-hidden="true"></div>
+    <div id="stick" hidden><div id="knob"></div></div>
+
+    <header id="hud" hidden>
+      <div class="left">
+        <button id="quit" class="chip" type="button" aria-label="Stop this run">Stop</button>
+        <button id="restart" class="chip" type="button" aria-label="Restart this run">Restart</button>
+        <button id="practise" class="chip" type="button" aria-label="Practise from the last checkpoint, unranked" hidden>Practise</button>
+      </div>
+      <div class="mid">
+        <p id="clock">0:00.00</p>
+        <p id="hud-sub"></p>
+      </div>
+      <div id="meter" role="img" aria-label="Height climbed"><div id="meter-fill"></div><span id="meter-text">0 m</span></div>
+    </header>
+    <ol id="racers" hidden></ol>
+    <div id="pads" hidden>
+      <button id="dive" class="pad" type="button">Dive</button>
+      <button id="jump" class="pad" type="button">Jump</button>
+    </div>
+    <p id="callout" aria-live="polite"></p>
+    <p id="banner" role="status" hidden></p>
+    <div id="tutorial" hidden></div>
+
+    <section id="home" hidden></section>
+    <section id="sheet" hidden></section>
+    <p id="note" role="status" hidden></p>
+    <div id="loading"><p>Building today's course</p></div>
+    <aside id="dev" hidden></aside>
+    <script type="module" src="game.ts"></script>
+  </body>
+</html>

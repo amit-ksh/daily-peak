@@ -1,0 +1,48 @@
+{
+  "private": true,
+  "name": "daily-peak",
+  "version": "0.0.0",
+  "license": "BSD-3-Clause",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "deploy": "npm run test:types && npm run lint && npm run test:unit && devvit upload",
+    "dev": "devvit playtest",
+    "launch": "npm run deploy && devvit publish",
+    "lint": "eslint src",
+    "login": "devvit login",
+    "prettier": "prettier --write src tests tools",
+    "test:types": "tsc --build",
+    "test:unit": "vitest run",
+    "check": "npm run test:types && npm run lint && npm run test:unit && npm run build",
+    "preview": "vitest run --config tools/preview/vitest.config.ts",
+    "e2e": "npm run build && node tools/e2e/run.mjs"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "@devvit/start": "0.15.4",
+    "@devvit/web": "0.15.4",
+    "@hono/node-server": "2.1.6",
+    "devvit": "0.15.4",
+    "hono": "4.13.17",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@devvit/test": "0.15.4",
+    "@eslint/js": "10.0.1",
+    "@types/node": "^24.13.3",
+    "@types/three": "0.187.0",
+    "eslint": "10.14.0",
+    "globals": "17.14.0",
+    "prettier": "3.9.10",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.2",
+    "vite": "8.3.7",
+    "vitest": "^5.1.1"
+  },
+  "volta": {
+    "node": "24.22.2"
+  }
+}

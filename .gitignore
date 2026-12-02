@@ -1,0 +1,14 @@
+store.txt
+.env
+.env.*
+node_modules/
+dist/
+tools/e2e/shots/
+tools/e2e/film/
+tools/e2e/clips/
+tools/e2e/last-run.log
+tools/video/work/
+tools/art/gallery/*.html
+tools/video/work*/
+tools/video/out/
+*.log
