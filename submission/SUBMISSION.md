@@ -31,6 +31,7 @@ Every day at 00:00 UTC, Daily Peak posts a new 3D obstacle course to the subredd
 - **Streaks.** Reaching the summit once a day keeps a streak alive; every 7 days saves a freeze. Streaks unlock hats and colours. Nothing is sold.
 - **Rooms.** A three-word code puts up to 8 friends on one course: a synced start with live checkpoint progress, or each other's ghosts any time.
 - **Practice.** Stuck on one part? Practise it from any checkpoint, unranked.
+- **Every post keeps its day.** Opening an older day's post shows that day's course and top climber; you can climb it for fun, unranked, or jump to today's.
 
 ## How it fits the brief
 
@@ -38,7 +39,7 @@ Every day at 00:00 UTC, Daily Peak posts a new 3D obstacle course to the subredd
 |---|---|
 | A daily game that inspires collective joy | One course for the whole subreddit each day; shared climb counter; the crowd votes the finale; Fail of the day is a shared laugh |
 | Bite-sized | One climb is 45 to 90 seconds; the feed card opens in under a second (plain SVG, no 3D engine) |
-| Variety and replayability | A new course from 11 hand-made obstacle pieces each day, a weekday twist (gusty, bouncy, slippery, night, long, double finale), medals that move with the crowd, ghosts to beat, unlimited retries |
+| Variety and replayability | A new course from 11 hand-made obstacle pieces each day (yesterday's pieces are skipped, and a spotlight piece returns twice in two layouts), a weekday twist (gusty, bouncy, slippery, night, long, double finale), medals that move with the crowd, ghosts to beat, unlimited retries |
 | Easy to get the hang of | Move, jump, dive. A first climb starts with a flyover of the course and a one-line hint |
 | A satisfying daily loop | Climb → medal and rank → vote on tomorrow → streak ticks → tomorrow the course, the crown and the fail are new |
 | Seamlessly part of Reddit | Lives in the post (inline feed card, expanded game); daily post with a pinned comment; usernames and avatars everywhere |
@@ -53,7 +54,7 @@ Every day at 00:00 UTC, Daily Peak posts a new 3D obstacle course to the subredd
 - **Three.js 0.187** with toon shading and outlines. The Wob, every obstacle and the world are built in code from primitives: no model files, no third-party art.
 - **Fair times without trusting the client.** The game records only inputs (stick direction, jump, dive) for every 1/60 s tick. The server rebuilds the day's course and replays those inputs through the same deterministic simulation; that replay is the official time, and it is also the ghost other players race. The simulation avoids `Math.sin` and other functions that can differ between devices, so a phone and the server agree to the tick.
 - **Redis** for all state, with short lifetimes for replays and an account sweep that removes deleted users. **Realtime** for the live climb counter and room races.
-- **Testing:** 35 unit tests (the simulation, 10,000 generated courses checked for overlaps, a waypoint bot that finishes every piece, server tests for runs, streaks, votes, boards, ghosts, rooms, Fail of the day and account removal) and 14 end-to-end steps in headless Chrome through the real routes.
+- **Testing:** 37 unit tests (the simulation, 10,000 generated courses checked for overlaps, a waypoint bot that finishes every piece, server tests for runs, streaks, votes, boards, ghosts, rooms, Fail of the day and account removal) and 16 end-to-end steps in headless Chrome through the real routes.
 - **Video:** recorded frame by frame from the real game; narration and music generated with ElevenLabs. The game itself uses no AI at runtime.
 
 ## Challenges we ran into

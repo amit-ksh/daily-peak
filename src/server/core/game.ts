@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { realtime, redis } from '@devvit/web/server';
-import { dayChannel, type Community, type DayMessage, type DayState, type Failure, type Ghost, type LeaderboardResult, type Medals, type Row, type RunResult } from '../../shared/api';
+import { dayChannel, type Community, type DayMessage, type DayState, type Failure, type Ghost, type LeaderboardResult, type Medals, type PastDay, type Row, type RunResult } from '../../shared/api';
 import { buildCourse, type CourseSpec } from '../../shared/course/generate';
 import type { PieceId } from '../../shared/course/pieces';
 import { allowedLook, newlyEarned, owned, packLook, type Look } from '../../shared/looks';
@@ -68,6 +68,21 @@ async function today(now: number): Promise<{ utcDay: number; firstDay: number; r
   const record = await loadDay(t.utcDay);
   if (!record) throw new Error(`Day ${t.utcDay} has no course`);
   return { ...t, record };
+}
+
+/** An earlier day's post: its own course (kept for RETENTION_DAYS) and its frozen podium. */
+export async function getPastDay(day: unknown, now: number): Promise<{ past: PastDay | null }> {
+  const utcDay = Number(day);
+  const t = await today(now);
+  if (!Number.isInteger(utcDay) || utcDay >= t.utcDay || utcDay < t.firstDay) return { past: null };
+  const record = await loadDay(utcDay);
+  if (!record) return { past: null };
+  const raw = await redis.get(keys.summary(utcDay));
+  // The summary is frozen when the day closes; until then, read the day's board directly.
+  const summary = raw
+    ? (JSON.parse(raw) as { podium: Row[]; finishers: number })
+    : { podium: (await boardRows(keys.best(utcDay), keys.cards(utcDay), 0, 2, null)).rows, finishers: await redis.zCard(keys.best(utcDay)) };
+  return { past: { utcDay, number: utcDay - t.firstDay + 1, spec: record.spec, finaleVotes: record.finaleVotes, podium: summary.podium, finishers: summary.finishers } };
 }
 
 export async function getState(visitor: Visitor, now: number): Promise<DayState> {

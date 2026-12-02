@@ -179,6 +179,44 @@ try {
     await tab.close();
   });
 
+  await step('a ghost code is shown, and pasting the comment races that run', async () => {
+    const tab = await game(browser, '?as=finch');
+    await climbShort(tab);
+    await tab.click('Share my ghost');
+    await tab.waitText('#sheet', /Race my ghost/).catch(async (e) => {
+      await tab.shot(join(shots, 'share-ghost-FAILED.png'));
+      console.log('sheet:', await tab.text('#sheet'), '| note:', await tab.text('#note'), '| problems:', tab.problems);
+      throw e;
+    });
+    const code = (await tab.text('#sheet .code')).trim();
+    assert(/^[a-z0-9]{6}$/.test(code), `ghost code shown: ${code}`);
+    const line = (await tab.text('#sheet .unlock')).trim();
+    assert(line.includes(code), `share line has the code: ${line}`);
+    await tab.shot(join(shots, 'share-ghost-390.png'));
+    problems.push(...tab.problems);
+    await tab.close();
+
+    const other = await game(browser, '?as=wren');
+    await other.click('Race a ghost code');
+    await other.waitText('#sheet', /Saw a ghost code/);
+    await other.js(`document.querySelector('#sheet .code-input').value = ${JSON.stringify(`nice climb! ${line}`)}`);
+    await other.shot(join(shots, 'ghost-code-entry-390.png'));
+    await other.click('Race this ghost');
+    await until(() => other.js(`__ur.phase() === 'countdown' || __ur.phase() === 'running'`), 'the ghost race', 20_000);
+    const tags = await other.js(`[...document.querySelectorAll('#labels .tag')].map((t) => t.textContent).join('|')`);
+    assert(/finch/.test(tags), `finch's ghost races along: ${tags}`);
+    problems.push(...other.problems);
+    await other.close();
+
+    const wrong = await game(browser, '?as=wren');
+    await wrong.click('Race a ghost code');
+    await wrong.js(`document.querySelector('#sheet .code-input').value = 'zzzzzz'`);
+    await wrong.click('Race this ghost');
+    await wrong.waitText('#note', /No ghost with that code/);
+    problems.push(...wrong.problems);
+    await wrong.close();
+  });
+
   await step('wardrobe shows locks and saves a look', async () => {
     const tab = await game(browser, '?as=finch');
     await tab.click('Wardrobe');
@@ -347,6 +385,47 @@ try {
     await until(() => tab.js(`__ur.mode() === 'home'`), 'back home', 10_000);
     problems.push(...tab.problems);
     await tab.close();
+  });
+
+  await step("an earlier day's post opens that day's own course, unranked, with today one tap away", async () => {
+    await dev('reset?seed=e2e-past');
+    const first = await api('state', 'otter');
+    await dev('skip');
+    const second = await api('state', 'otter');
+    assert(second.utcDay === first.utcDay + 1, 'the day moved on');
+    const shared = first.spec.pieces.slice(0, -1).filter((p) => second.spec.pieces.includes(p));
+    assert(new Set(shared).size <= 4, `day 2 mostly new pieces: ${first.spec.pieces} → ${second.spec.pieces}`);
+    // Day 2 gets three climbers, then closes.
+    await dev('short');
+    await dev('crowd?n=3');
+    await dev('skip');
+
+    const tab = await game(browser, `?as=otter&post=${second.utcDay}`);
+    const home = await tab.text('#home');
+    assert(/Day 2 · closed/.test(home), `old post shows its day: ${home}`);
+    assert(/3 climbers reached the summit on day 2/.test(home), `day 2 result shown: ${home}`);
+    assert(/Top climber:/.test(home), `day 2 top climber shown: ${home}`);
+    assert(/Climb day 2 for fun/.test(home) && /Climb today's course \(day 3\)/.test(home), `both choices offered: ${home}`);
+    await tab.shot(join(shots, 'past-day-home-390.png'));
+    await tab.click('Climb day 2 for fun');
+    await until(() => tab.js(`__ur.phase() === 'countdown' || __ur.phase() === 'running'`), 'the past climb', 20_000);
+    assert(/closed, not ranked/.test(await tab.text('#hud-sub')), 'the run says it is not ranked');
+    await tab.js(`document.getElementById('quit').click()`);
+    await tab.waitText('#home', /Day 2 · closed/);
+    await tab.click("Climb today's course");
+    await tab.waitText('#home', /Day 3/);
+    assert(/Day 2's course/.test(await tab.text('#home')), 'a way back to the post day');
+    problems.push(...tab.problems);
+    await tab.close();
+
+    const card = await browser.page({ width: 600, height: 400 });
+    await card.size(600, 400);
+    await card.open(`${BASE}/splash.html?as=otter&post=${second.utcDay}`);
+    await card.waitText('#day', /Day 2 · closed/);
+    assert(/3 climbers reached the summit\. Today's climb is day 3/.test(await card.text('#crowd-text')), 'feed card points to today');
+    await card.shot(join(shots, 'past-day-card-600.png'));
+    problems.push(...card.problems);
+    await card.close();
   });
 
   await step('help sheet and error state', async () => {

@@ -97,6 +97,16 @@ export interface DayState {
   yesterday: { podium: Row[]; finishers: number } | null;
 }
 
+/** An earlier day, opened from that day's post: its course stays climbable, unranked. */
+export interface PastDay {
+  utcDay: number;
+  number: number;
+  spec: CourseSpec;
+  finaleVotes: number;
+  podium: Row[];
+  finishers: number;
+}
+
 export interface Community {
   /** Metres climbed by all verified summits today, retries included. */
   metres: number;

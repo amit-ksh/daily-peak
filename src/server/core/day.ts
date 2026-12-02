@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { redis } from '@devvit/web/server';
-import { buildCourse, daySpec, finaleOptions, type CourseSpec } from '../../shared/course/generate';
+import { buildCourse, daySpec, finaleOptions, planPieces, type CourseSpec } from '../../shared/course/generate';
 import type { PieceId } from '../../shared/course/pieces';
 import { hashSeed, rng } from '../../shared/sim/math';
 import { boardRows } from './boards';
@@ -73,7 +73,9 @@ async function openDay(secret: string, utcDay: number): Promise<void> {
   const seed = daySeed(secret, utcDay);
   const votes = Object.values(await redis.hGetAll(keys.votes(utcDay - 1)));
   const { winner, total } = tallyFinale(seed, finaleOptions(seed), votes);
-  const spec = daySpec(seed, utcDay, winner);
+  // Yesterday's pieces are skipped where possible, so the course feels new every day.
+  const yesterday = await loadDay(utcDay - 1);
+  const spec = daySpec(seed, utcDay, winner, yesterday ? planPieces(yesterday.spec) : []);
   const world = buildCourse(spec).world;
   const height = Math.round(world.summit.c.y - world.summit.h.y - world.spawn.y);
   const record: DayRecord = { spec, finaleVotes: total, par: world.par, height };

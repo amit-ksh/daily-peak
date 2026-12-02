@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { overlaps } from '../src/shared/course/build';
-import { buildCourse, daySpec, finaleOptions, modFor, planPieces, type CourseSpec } from '../src/shared/course/generate';
+import { buildCourse, daySpec, finaleOptions, modFor, planPieces, spotlightOf, type CourseSpec } from '../src/shared/course/generate';
 import { FINALES, PIECES } from '../src/shared/course/pieces';
 import { botRun } from '../src/shared/sim/bot';
 import { checkpointTicks, decodeReplay, encodeReplay, simulateRun } from '../src/shared/sim/replay';
@@ -14,7 +14,9 @@ describe('course generator', () => {
       const spec = daySpec(`seed-${i}`, DAY0 + (i % 7), null);
       const { world, pieces, footprints } = buildCourse(spec);
       expect(pieces.at(-1)).toBe(spec.finale);
-      expect(new Set(pieces).size).toBe(pieces.length);
+      // One spotlight piece comes back twice; nothing else repeats.
+      expect(new Set(pieces).size).toBe(pieces.length - 1);
+      expect(spotlightOf(pieces)).not.toBeNull();
       // Footprints of pieces that are not neighbours must not touch.
       for (let a = 0; a < footprints.length; a++) {
         for (let b = a + 2; b < footprints.length; b++) {
@@ -51,6 +53,32 @@ describe('course generator', () => {
     const normal = planPieces(daySpec('l', DAY0, null)).length;
     expect(long).toBe(normal + 2);
     expect(buildCourse(daySpec('b', DAY0 + 2, null)).world.jumpScale).toBeGreaterThan(1);
+  });
+
+  it('changes the pieces from one day to the next', () => {
+    let prev: string[] = [];
+    let shared = 0;
+    let worst = 0;
+    const seen = new Set<string>();
+    for (let d = 0; d < 60; d++) {
+      const pieces = planPieces(daySpec(`run-${d}`, DAY0 + d, null, prev as never[]));
+      const middle = pieces.slice(0, -1); // the finale is the community's pick, so it may repeat
+      const same = new Set(middle.filter((p) => prev.includes(p))).size;
+      shared += same;
+      worst = Math.max(worst, same);
+      seen.add(middle.join(','));
+      prev = pieces;
+    }
+    expect(seen.size).toBeGreaterThan(50);
+    expect(shared / 59).toBeLessThan(2.3);
+    expect(worst).toBeLessThanOrEqual(4);
+  });
+
+  it('rebuilds days stored before version 2 with their original plan', () => {
+    const old: CourseSpec = { v: 1, seed: 'legacy', mod: 'classic', finale: 'hammers' };
+    const pieces = planPieces(old);
+    expect(new Set(pieces).size).toBe(pieces.length);
+    expect(pieces).toHaveLength(7);
   });
 
   it('is the same course every time from the same spec', () => {

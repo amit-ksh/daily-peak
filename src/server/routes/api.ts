@@ -5,7 +5,7 @@ import type { Look } from '../../shared/looks';
 import { ensureToday } from '../core/day';
 import { setFails } from '../core/fails';
 import { refreshFlair, setFlair } from '../core/flair';
-import { getGhosts, getLeaderboard, getState, ghostByCode, setLook, shareGhost, submitDaily, voteFinale } from '../core/game';
+import { getGhosts, getLeaderboard, getPastDay, getState, ghostByCode, setLook, shareGhost, submitDaily, voteFinale } from '../core/game';
 import type { Visitor } from '../core/players';
 import { createRoom, getRoom, joinRoom, roomGhosts, roomProgress, startRoom, submitRoomRun } from '../core/rooms';
 
@@ -45,6 +45,8 @@ api.onError((error, c) => {
 });
 
 api.get('/state', async (c) => c.json(await getState(visitor(), Date.now())));
+
+api.get('/past', async (c) => c.json(await getPastDay(c.req.query('day'), Date.now())));
 
 api.post('/run', async (c) => {
   const b = await body(c);

@@ -496,8 +496,10 @@ p {
 }
 .foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 4px 12px;
   margin-top: 6px;
 }
 .muted {
@@ -876,6 +878,11 @@ body.watching #meter {
   font-weight: 700;
   letter-spacing: 0.02em;
   word-break: break-word;
+}
+.selectable {
+  user-select: all;
+  -webkit-user-select: all;
+  -webkit-touch-callout: default;
 }
 .code-input {
   width: 100%;

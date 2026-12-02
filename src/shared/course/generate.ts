@@ -7,7 +7,7 @@ import { corner, FINALES, PIECES, startPad, summit, type PieceId } from './piece
  * Bump when the simulation, tuning or pieces change in a way that would make
  * an old replay play out differently. Runs are only compared within a version.
  */
-export const COURSE_VERSION = 1;
+export const COURSE_VERSION = 2;
 
 export type ModId = 'classic' | 'gusty' | 'bouncy' | 'slippery' | 'night' | 'long' | 'double';
 
@@ -51,9 +51,35 @@ const byLevel = (lo: number, hi: number, used: Set<PieceId>, exclude: PieceId[] 
     (id) => PIECES[id].level >= lo && PIECES[id].level <= hi && !used.has(id) && !exclude.includes(id)
   );
 
-/** The ordered pieces for a spec: warm-up, middle with a breather, finale section, voted finale. */
-export function planPieces(spec: CourseSpec): PieceId[] {
+/**
+ * The ordered pieces for a spec: warm-up, a spotlight piece that comes back twice in a new layout,
+ * a breather, the hard section, and the voted finale. Pieces in `avoid` (yesterday's course) are
+ * skipped while anything else fits, so two days in a row rarely share more than a piece or two.
+ */
+export function planPieces(spec: CourseSpec, avoid: readonly PieceId[] = []): PieceId[] {
   if (spec.pieces) return spec.pieces;
+  if (spec.v < 2) return planV1(spec);
+  const r = rng(hashSeed(`${spec.seed}:plan`));
+  const used = new Set<PieceId>([spec.finale]);
+  const take = (lo: number, hi: number): PieceId => {
+    let pool = byLevel(lo, hi, used, [...avoid]);
+    if (pool.length === 0) pool = byLevel(lo, hi, used);
+    if (pool.length === 0) pool = byLevel(1, 4, used);
+    const id = pool[Math.floor(r() * pool.length)]!;
+    used.add(id);
+    return id;
+  };
+  const spotlight = take(2, 3);
+  const warm = [take(1, 1), take(1, 2)];
+  const middle = [spotlight, take(1, 1), spotlight];
+  if (spec.mod === 'long') middle.push(take(2, 3), take(2, 3));
+  const hard = [take(3, 4)];
+  if (spec.mod === 'double') hard.push(take(3, 4));
+  return [...warm, ...middle, ...hard, spec.finale];
+}
+
+/** The first plan, kept so days stored before version 2 rebuild exactly as they were played. */
+function planV1(spec: CourseSpec): PieceId[] {
   const r = rng(hashSeed(`${spec.seed}:plan`));
   const used = new Set<PieceId>([spec.finale]);
   const take = (lo: number, hi: number): PieceId => {
@@ -69,6 +95,11 @@ export function planPieces(spec: CourseSpec): PieceId[] {
   const hard = [take(3, 4)];
   if (spec.mod === 'double') hard.push(take(3, 4));
   return [...warm, ...middle, ...hard, spec.finale];
+}
+
+/** The piece that appears twice on a course, if any. */
+export function spotlightOf(pieces: readonly PieceId[]): PieceId | null {
+  return pieces.find((id, i) => pieces.indexOf(id) !== i) ?? null;
 }
 
 export interface Course {
@@ -143,8 +174,12 @@ export function buildCourse(spec: CourseSpec): Course {
   return { world, pieces, footprints: b.footprints };
 }
 
-/** Today's spec from the day's seed and the community's finale pick. */
-export function daySpec(seed: string, utcDay: number, finale: PieceId | null): CourseSpec {
+/**
+ * Today's spec from the day's seed, the community's finale pick and yesterday's pieces (to avoid).
+ * The plan is stored in the spec, so clients rebuild it without knowing yesterday.
+ */
+export function daySpec(seed: string, utcDay: number, finale: PieceId | null, avoid: readonly PieceId[] = []): CourseSpec {
   const options = finaleOptions(seed);
-  return { v: COURSE_VERSION, seed, mod: modFor(utcDay), finale: finale && options.includes(finale) ? finale : options[0]! };
+  const spec: CourseSpec = { v: COURSE_VERSION, seed, mod: modFor(utcDay), finale: finale && options.includes(finale) ? finale : options[0]! };
+  return { ...spec, pieces: planPieces(spec, avoid) };
 }

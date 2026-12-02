@@ -7,9 +7,9 @@ import {
   showLoginPrompt,
   showShareSheet,
 } from '@devvit/web/client';
-import type { DayMessage, DayState, FailOfDay, Ghost, LeaderboardResult, RoomMessage, RoomState, Row, RunResult } from '../shared/api';
+import type { DayMessage, DayState, FailOfDay, Ghost, LeaderboardResult, PastDay, RoomMessage, RoomState, Row, RunResult } from '../shared/api';
 import { dayChannel, roomChannel } from '../shared/api';
-import { buildCourse, MODS, type CourseSpec } from '../shared/course/generate';
+import { buildCourse, MODS, planPieces, spotlightOf, type CourseSpec } from '../shared/course/generate';
 import { PIECES, type PieceId } from '../shared/course/pieces';
 import { COLORS, FACES, HATS, type Look } from '../shared/looks';
 import { botStep } from '../shared/sim/bot';
@@ -38,6 +38,11 @@ let mode: 'home' | 'daily' | 'room' | 'watch' = 'home';
 let watching: FailOfDay | null = null;
 let room: RoomState | null = null;
 let sharedGhost: Ghost | null = null;
+/** This post's own day, when it is an earlier day's post. Its course stays climbable, unranked. */
+let past: PastDay | null = null;
+/** Showing the post's own (closed) day rather than today. */
+let viewingPast = false;
+const pastView = (): PastDay | null => (viewingPast ? past : null);
 let lastBody: Body | null = null;
 let lastReplay = '';
 let tutorialTimer = 0;
@@ -148,12 +153,15 @@ function showHome(): void {
   closeSheet();
   showHud(false);
   if (room) leaveRoom(false);
-  useCourse(day.spec);
+  const old = pastView();
+  useCourse(old ? old.spec : day.spec);
   run.closeUp = false;
   run.reset(params.has('at') ? Number(params.get('at')) : -1);
+  if (old) return showPastHome(old);
   const p = day.player;
   const mod = MODS[day.spec.mod];
   const finale = PIECES[day.spec.finale].name;
+  const spotlight = spotlightOf(planPieces(day.spec));
   const best = p.best !== null
     ? h('p.stat-line', `Your best today: ${seconds(p.best)} s, #${p.rank} of ${day.finishers}.`)
     : h('p.stat-line.muted', day.finishers ? `${plural(day.finishers, 'climber')} reached the summit today.` : 'Nobody has reached the summit yet today.');
@@ -176,7 +184,8 @@ function showHome(): void {
     h(
       'div.twist',
       h('p', h('b', mod.name), ` · ${mod.detail}`),
-      h('p', `Finale: ${finale}${day.finaleVotes ? `, picked by ${plural(day.finaleVotes, 'vote')}` : ''}.`)
+      h('p', `Finale: ${finale}${day.finaleVotes ? `, picked by ${plural(day.finaleVotes, 'vote')}` : ''}.`),
+      spotlight ? h('p', `Spotlight: ${PIECES[spotlight].name}, twice, two ways.`) : null
     ),
     streakLine(),
     best,
@@ -198,12 +207,55 @@ function showHome(): void {
     h(
       'div.foot',
       h('button.link', { type: 'button', onclick: () => showHelp() }, 'How to play'),
+      h('button.link', { type: 'button', onclick: () => showGhostCode() }, 'Race a ghost code'),
+      past ? h('button.link', { type: 'button', onclick: () => { viewingPast = true; showHome(); } }, `Day ${past.number}'s course`) : null,
       p.signedIn
         ? h('button.link', { type: 'button', onclick: toggleSound }, isMuted() ? 'Sound off' : 'Sound on')
         : h('button.link', { type: 'button', onclick: () => showLoginPrompt() }, 'Log in to save times')
     )
   );
   home.hidden = false;
+}
+
+// ---------- An earlier day's post ----------
+
+function showPastHome(p: PastDay): void {
+  const mod = MODS[p.spec.mod];
+  const spotlight = spotlightOf(planPieces(p.spec));
+  const top = p.podium[0];
+  $('home').replaceChildren(
+    h('div.title-row', h('h1', 'Daily Peak'), h('span.kicker', `Day ${p.number} · closed`)),
+    h(
+      'div.twist',
+      h('p', h('b', mod.name), ` · ${mod.detail}`),
+      h('p', `Finale: ${PIECES[p.spec.finale].name}${p.finaleVotes ? `, picked by ${plural(p.finaleVotes, 'vote')}` : ''}.`),
+      spotlight ? h('p', `Spotlight: ${PIECES[spotlight].name}, twice, two ways.`) : null
+    ),
+    h('p.stat-line', p.finishers ? `${plural(p.finishers, 'climber')} reached the summit on day ${p.number}.` : `Nobody reached the summit on day ${p.number}.`),
+    ...(top ? [h('p.stat-line.crowned', h('span.crowned-face', avatar(top), crown()), `Top climber: ${top.name}, ${seconds(top.value)} s.`)] : []),
+    h('p.stat-line.muted', `This day has closed. Its course stays here to climb for fun; times are not ranked. Today is day ${day.number}.`),
+    h(
+      'div.actions',
+      h('button.go', { type: 'button', onclick: () => { viewingPast = false; showHome(); } }, `Climb today's course (day ${day.number})`),
+      h('button.plain', { type: 'button', onclick: () => void startDaily() }, `Climb day ${p.number} for fun`)
+    ),
+    h('div.foot', h('button.link', { type: 'button', onclick: () => showHelp() }, 'How to play'))
+  );
+  $('home').hidden = false;
+}
+
+function showPastDone(p: PastDay, ticks: number): void {
+  const top = p.podium[0];
+  openSheet(
+    h('p.kicker', `Day ${p.number} · not ranked`),
+    h('p.big-time', clockText(ticks)),
+    h('p.muted', top ? `Day ${p.number}'s top time was ${seconds(top.value)} s, by ${top.name}.` : `Day ${p.number} has closed, so this time is not saved.`),
+    h(
+      'div.actions',
+      h('button.go', { type: 'button', onclick: () => { viewingPast = false; showHome(); } }, `Climb today's course (day ${day.number})`),
+      h('div.row2', h('button.plain', { type: 'button', onclick: restart }, 'Climb again'), h('button.plain', { type: 'button', onclick: showHome }, 'Back'))
+    )
+  );
 }
 
 // ---------- Fail of the day ----------
@@ -313,7 +365,7 @@ function hooksFor(kind: 'daily' | 'room') {
     onCheckpoint: (i: number, of: number) => {
       splitCallout(i, of, kind);
       bump($('clock'));
-      if (kind === 'daily' && i === of - 2 && !run.practice) finaleBanner();
+      if (kind === 'daily' && i === of - 2 && !run.practice && !viewingPast) finaleBanner();
       $('tutorial').hidden = true;
       if (kind === 'room' && room) void call('room/progress', { code: room.code, checkpoint: i + 1, of: of + 1 });
     },
@@ -330,6 +382,7 @@ function hooksFor(kind: 'daily' | 'room') {
       callout('Summit!', false, 1200);
       if (kind === 'room' && room) void finishRoomRun(replay, ticks);
       else if (run.practice) setTimeout(() => showPracticeDone(ticks), 900);
+      else if (viewingPast && past) setTimeout(() => showPastDone(past!, ticks), 900);
       else void finishDaily(replay, ticks);
     },
   };
@@ -339,7 +392,8 @@ async function startDaily(ghosts?: Ghost[]): Promise<void> {
   mode = 'daily';
   closeSheet();
   $('home').hidden = true;
-  useCourse(day.spec);
+  const old = pastView();
+  useCourse(old ? old.spec : day.spec);
   run.closeUp = false;
   run.setHooks(hooksFor('daily'));
   run.setGhosts([]);
@@ -348,8 +402,13 @@ async function startDaily(ghosts?: Ghost[]): Promise<void> {
   const fly = !flown.has(courseKey) && !run.practice;
   flown.add(courseKey);
   run.start(2.4, fly);
-  if (fly) callout('Today\'s climb', true, 0);
+  if (fly) callout(old ? `Day ${old.number}'s climb` : 'Today\'s climb', true, 0);
   showTutorial();
+  if (old && !run.practice) {
+    // A closed day: no ghosts, splits or ranking, just the course.
+    setHudBase(`Day ${old.number} · closed, not ranked`);
+    return;
+  }
   if (run.practice) {
     // Ghosts start at the bottom, so a practice run from a checkpoint goes alone.
     setHudBase(`Practice from checkpoint ${run.startCheckpoint + 1} · not ranked`);
@@ -379,7 +438,7 @@ function loadSplits(ghosts: Ghost[]): void {
 
 function splitCallout(i: number, of: number, kind: 'daily' | 'room'): void {
   const label = i + 1 >= of ? 'Last checkpoint' : 'Checkpoint';
-  const best = kind === 'daily' && !run.practice ? bestSplits[i] : undefined;
+  const best = kind === 'daily' && !run.practice && !viewingPast ? bestSplits[i] : undefined;
   const now = run.splits[i];
   const el = $('callout');
   el.classList.remove('ahead', 'behind');
@@ -602,7 +661,7 @@ function showFinish(r: RunResult): void {
       'div.actions',
       h('button.go', { type: 'button', onclick: restart }, 'Climb again'),
       r.saved
-        ? h('div.row2', h('button.plain', { type: 'button', onclick: shareRun }, 'Share my ghost'), h('button.plain', { type: 'button', onclick: () => copyTime(r) }, 'Copy my time'))
+        ? h('div.row2', h('button.plain', { type: 'button', onclick: () => void shareRun(r) }, 'Share my ghost'), h('button.plain', { type: 'button', onclick: () => copyTime(r) }, 'Copy my time'))
         : h('button.plain', { type: 'button', onclick: () => showLoginPrompt() }, 'Log in to save runs and streaks'),
       h('div.row2', h('button.plain', { type: 'button', onclick: () => showBoard('today') }, 'Top of the day'), h('button.plain', { type: 'button', onclick: showHome }, 'Home'))
     ),
@@ -624,32 +683,100 @@ let shareCode: string | null = null;
 
 async function getShareCode(): Promise<string | null> {
   if (shareCode) return shareCode;
-  const r = await call<{ code: string }>('share');
+  const r = await call<{ code: string }>('share', {});
   if (failed(r)) return null;
   shareCode = r.code;
   return shareCode;
 }
 
-async function shareRun(): Promise<void> {
+/** The ghost code, shown big so it can be read or selected even where copying is blocked. */
+async function shareRun(r: RunResult): Promise<void> {
   const code = await getShareCode();
   if (!code) return note('Could not make a ghost code.');
-  const best = day.player.best ?? lastBody?.summitAt ?? 0;
-  const text = `Race my Daily Peak ghost on ${dayLabel().toLowerCase()}: ${seconds(best)} s. Code ${code}.`;
+  const text = `Race my Daily Peak ghost on ${dayLabel().toLowerCase()}: ${seconds(r.best)} s. Code ${code}.`;
+  const ok = await copy(text);
+  openSheet(
+    h('div.sheet-head', h('h2', 'Race my ghost'), h('button.chip', { type: 'button', onclick: () => showFinish(r) }, 'Back')),
+    h('p', ok ? 'Copied. Paste it in the comments; anyone can race your run today with this code:' : 'Anyone can race your run today with this code. Press and hold it to copy:'),
+    h('p.code.selectable', code),
+    h('p.unlock.selectable', text),
+    h(
+      'div.actions',
+      h(
+        'div.row2',
+        h('button.go', { type: 'button', onclick: async () => note((await copy(text)) ? 'Copied.' : 'Press and hold the code to copy it.') }, 'Copy again'),
+        h('button.plain', { type: 'button', onclick: () => void shareSheet(text, code) }, 'Share')
+      ),
+      context.postId
+        ? h('button.plain', { type: 'button', onclick: () => navigateTo(`https://www.reddit.com/r/${context.subredditName}/comments/${context.postId!.replace('t3_', '')}`) }, 'Open comments')
+        : null
+    )
+  );
+}
+
+async function shareSheet(text: string, code: string): Promise<void> {
   try {
     await showShareSheet({ title: 'Race my ghost', text, data: code });
   } catch {
-    await copy(text);
-    note(`Ghost code ${code} copied.`);
+    note('Sharing is not available here. Copy the code instead.');
   }
 }
 
+/** Copy to the clipboard; Reddit's frame can block the async API, so fall back to a selected textarea. */
 async function copy(text: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(text);
+    // A blocked clipboard can leave the promise pending forever; give up after a moment.
+    await Promise.race([
+      navigator.clipboard.writeText(text),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('clipboard timeout')), 700)),
+    ]);
     return true;
   } catch {
-    return false;
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+    document.body.append(area);
+    area.select();
+    area.setSelectionRange(0, text.length);
+    let ok: boolean;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    area.remove();
+    return ok;
   }
+}
+
+/** Six letters from a pasted line ("... Race my ghost: abc234", "Code abc234.") or the bare code. */
+function parseGhostCode(value: string): string | null {
+  const v = value.trim().toLowerCase();
+  const m = v.match(/(?:code|ghost)\W*([a-z0-9]{6})\b/) ?? v.match(/^([a-z0-9]{6})$/);
+  return m ? m[1]! : null;
+}
+
+function showGhostCode(): void {
+  const input = h('input.code-input', { type: 'text', inputmode: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'abc234', 'aria-label': 'Ghost code' }) as HTMLInputElement;
+  const race = async () => {
+    const code = parseGhostCode(input.value);
+    if (!code) return note('Type the six-letter code from the comment.');
+    const g = await call<{ ghost: Ghost }>(`ghost?code=${encodeURIComponent(code)}`);
+    if (failed(g)) return note(g.error === 'old-course' ? 'That ghost climbed an older course.' : 'No ghost with that code today.');
+    sharedGhost = g.ghost;
+    void startDaily([g.ghost]);
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') void race();
+  });
+  openSheet(
+    h('div.sheet-head', h('h2', 'Race a ghost code'), h('button.chip', { type: 'button', onclick: showHome }, 'Back')),
+    h('p', 'Saw a ghost code in the comments? Paste it here (the whole comment works too) and race that run on today\'s course.'),
+    input,
+    h('div.actions', h('button.go', { type: 'button', onclick: () => void race() }, 'Race this ghost'))
+  );
+  input.focus();
 }
 
 async function copyTime(r: RunResult): Promise<void> {
@@ -658,8 +785,8 @@ async function copyTime(r: RunResult): Promise<void> {
   const ok = await copy(line);
   openSheet(
     h('div.sheet-head', h('h2', ok ? 'Copied' : 'Your line'), h('button.chip', { type: 'button', onclick: () => showFinish(r) }, 'Back')),
-    h('p.unlock', line),
-    h('p', 'Paste it in the comments. Nothing is posted for you.'),
+    h('p.unlock.selectable', line),
+    h('p', ok ? 'Paste it in the comments. Nothing is posted for you.' : 'Copying is blocked here: press and hold the line to select it, then paste it in the comments.'),
     h(
       'div.actions',
       context.postId
@@ -1032,7 +1159,7 @@ $('quit').addEventListener('click', () => {
 });
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && (mode === 'daily' || mode === 'room') && (e.target as HTMLElement).tagName !== 'INPUT') restart();
-  if (e.code === 'KeyP' && mode === 'daily' && run.phase === 'running' && !run.practice && run.body.checkpoint >= 0) startPractice(run.body.checkpoint);
+  if (e.code === 'KeyP' && mode === 'daily' && !viewingPast && run.phase === 'running' && !run.practice && run.body.checkpoint >= 0) startPractice(run.body.checkpoint);
   if (e.code === 'Escape' && !$('sheet').hidden && mode === 'home') showHome();
 });
 
@@ -1053,7 +1180,7 @@ function frame(dt: number, now: number): void {
   run.frame(dt, c);
   if ((mode === 'daily' || mode === 'room') && run.phase === 'running') $('clock').textContent = clockText(run.body.tick);
   // Offered once a checkpoint is reached on a ranked daily climb; in practice, Restart repeats the part.
-  $('practise').hidden = !(mode === 'daily' && run.phase === 'running' && !run.practice && run.body.checkpoint >= 0);
+  $('practise').hidden = !(mode === 'daily' && !viewingPast && run.phase === 'running' && !run.practice && run.body.checkpoint >= 0);
   if (mode !== 'home') {
     $('meter-fill').style.height = `${run.climbed * 100}%`;
     $('meter-text').textContent = `${Math.max(0, Math.round(run.body.y))} m`;
@@ -1122,6 +1249,15 @@ async function boot(): Promise<void> {
     const g = await call<{ ghost: Ghost }>(`ghost?code=${encodeURIComponent(code)}`);
     if (!failed(g)) sharedGhost = g.ghost;
     else if (g.error === 'old-course') note('That ghost climbed an older course. Here is today\'s.');
+  }
+  // An earlier day's post opens that day's course; today's is one tap away.
+  const postDay = (context.postData as { utcDay?: number } | undefined)?.utcDay ?? (params.has('day') ? Number(params.get('day')) : undefined);
+  if (typeof postDay === 'number' && postDay < day.utcDay) {
+    const r = await call<{ past: PastDay | null }>(`past?day=${postDay}`);
+    if (!failed(r) && r.past) {
+      past = r.past;
+      viewingPast = !code;
+    }
   }
   $('loading').hidden = true;
   showHome();

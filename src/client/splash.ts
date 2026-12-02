@@ -1,5 +1,5 @@
 import { context, requestExpandedMode } from '@devvit/web/client';
-import type { DayState } from '../shared/api';
+import type { DayState, PastDay } from '../shared/api';
 import { buildCourse, MODS } from '../shared/course/generate';
 import { PIECES } from '../shared/course/pieces';
 import { call, failed } from './net';
@@ -195,9 +195,13 @@ function drawClimb(state: DayState): void {
 async function start(): Promise<void> {
   const state = await call<DayState>('state');
   if (failed(state)) return;
+  const postDay = (context.postData as { utcDay?: number } | undefined)?.utcDay ?? (new URLSearchParams(location.search).has('day') ? Number(new URLSearchParams(location.search).get('day')) : undefined);
+  if (typeof postDay === 'number' && postDay < state.utcDay) {
+    const r = await call<{ past: PastDay | null }>(`past?day=${postDay}`);
+    if (!failed(r) && r.past) return pastCard(state, r.past);
+  }
   const mod = MODS[state.spec.mod];
-  const postDay = (context.postData as { utcDay?: number } | undefined)?.utcDay;
-  set('day', typeof postDay === 'number' && postDay < state.utcDay ? `Today's course, day ${state.number}` : `Day ${state.number}`);
+  set('day', `Day ${state.number}`);
   const picked = state.finaleVotes ? `, picked by ${state.finaleVotes} vote${state.finaleVotes === 1 ? '' : 's'}` : '';
   set('twist', `${mod.name}. Finale: ${PIECES[state.spec.finale].name}${picked}.`);
   const p = state.player;
@@ -223,6 +227,24 @@ async function start(): Promise<void> {
   new ResizeObserver(() => {
     cancelAnimationFrame(pending);
     pending = requestAnimationFrame(() => drawClimb(state));
+  }).observe(document.body);
+}
+
+/** An earlier day's post: that day's course and result, with today one tap away. */
+function pastCard(state: DayState, past: PastDay): void {
+  const mod = MODS[past.spec.mod];
+  set('day', `Day ${past.number} · closed`);
+  set('twist', `${mod.name}. Finale: ${PIECES[past.spec.finale].name}.`);
+  const top = past.podium[0];
+  set('me', top ? `Top climber: ${top.name}, ${(top.value / 60).toFixed(2)} s.` : `Day ${past.number} has closed.`);
+  set('play', 'Open');
+  set('crowd-text', `${past.finishers} climber${past.finishers === 1 ? '' : 's'} reached the summit. Today's climb is day ${state.number}.`);
+  const view = { ...state, spec: past.spec, finaleVotes: past.finaleVotes, finishers: past.finishers };
+  drawClimb(view);
+  let pending = 0;
+  new ResizeObserver(() => {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => drawClimb(view));
   }).observe(document.body);
 }
 
